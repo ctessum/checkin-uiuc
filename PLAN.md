@@ -118,7 +118,7 @@ Each phase ends with something that can be demonstrated.
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Unknowns | ~~Render and grade 5 real `pl-abe498` questions outside PL~~ (done); test cold starts on Lambda; connect to PL's MCP server; import a test CSV into Canvas; request campus login and Canvas integration; ~~change the license~~ (done) | Each has a yes/no answer and a chosen fallback |
-| 1. Foundation | App skeleton, database, dev login, roles, roster import, audit log, deployment | A TA and a student see different views of a course |
+| 1. Foundation | ~~App skeleton, database, dev login, roles, roster import, audit log~~ (done); deployment | A TA and a student see different views of a course |
 | 2. Oral exams | Exam setup, check-in, scoring, release, CSV export | A mock exam runs start to finish on phones |
 | 3. Pilot | Campus login, accessibility and security review, small real exam | One course uses it |
 | 4. Requests | Forms, inbox, documents, extension to-dos | One course handles its extensions here |
@@ -136,6 +136,7 @@ Each phase ends with something that can be demonstrated.
 
 ## Open questions
 
-1. What does the campus require to approve a Canvas integration?
+1. Does the campus Canvas review (vendor risk, accessibility and FERPA; 3 to 6 months by its own estimate) apply to a tool built by faculty? Until then, use CSV export.
 2. Does the i-card show the UIN in a form a phone camera can read reliably?
-3. Which campus rules apply to storing medical documents, and for how long may they be kept?
+3. Will campus identity staff register an OpenID Connect login for a faculty-built app on AWS, or must it use SAML? Is a risk assessment needed?
+4. Which campus rules apply to storing medical documents, and for how long may they be kept?
