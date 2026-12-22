@@ -155,7 +155,7 @@ Each phase ends with something that can be demonstrated.
 | Phase | Work | Done when |
 |---|---|---|
 | 0. Unknowns | ~~Render and grade 5 real `pl-abe498` questions outside PL~~ (done); test cold starts on Lambda; connect to PL's MCP server; import a test CSV into Canvas; request campus login and Canvas integration; ~~change the license~~ (done) | Each has a yes/no answer and a chosen fallback |
-| 1. Foundation | ~~App skeleton, database, dev login, roles, roster import, audit log~~ (done); deployment | A TA and a student see different views of a course |
+| 1. Foundation | ~~App skeleton, database, dev login, roles, roster import, audit log~~ (done); deployment ([plan](DEPLOYMENT.md)) | A TA and a student see different views of a course |
 | 2. Oral exams | ~~Exam setup, check-in, scoring, release, CSV export~~ (done, tested in phone-sized browsers); i-card photos; mock exam | A mock exam runs start to finish on real phones |
 | 3. Pilot | Campus login, manual accessibility testing and campus review, security review, small real exam | One course uses it |
 | 4. Requests | Forms, inbox, documents, extension to-dos | One course handles its extensions here |
