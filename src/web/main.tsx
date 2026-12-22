@@ -3,11 +3,11 @@ import './style.css';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router';
+import { createBrowserRouter, Link, Route, RouterProvider, Routes, useNavigate } from 'react-router';
 
 import { api, post, queryClient } from './api.ts';
 import { CoursePage } from './course.tsx';
-import { ErrorText, Loading, ROLE_NAMES } from './ui.tsx';
+import { ErrorText, Loading, PageTitle, ROLE_NAMES } from './ui.tsx';
 
 function Login() {
   const people = useQuery({
@@ -24,7 +24,7 @@ function Login() {
   if (people.isPending) return <Loading />;
   return (
     <>
-      <h1>Log in</h1>
+      <PageTitle>Log in</PageTitle>
       <ErrorText error={people.error ?? login.error} />
       {people.data === null && <p>Campus login is not set up yet.</p>}
       {people.data && (
@@ -54,7 +54,7 @@ function Home({ canCreate }: { canCreate: boolean }) {
   };
   return (
     <>
-      <h1>Your courses</h1>
+      <PageTitle>Your courses</PageTitle>
       <ErrorText error={courses.error} />
       {courses.isPending && <Loading />}
       {courses.data?.length === 0 && <p>You are not in any courses yet.</p>}
@@ -90,24 +90,27 @@ function App() {
       <Routes>
         <Route path="/" element={<Home canCreate={me.data.canCreateCourses} />} />
         <Route path="/courses/:courseId/*" element={<CoursePage />} />
-        <Route path="*" element={<p>Page not found.</p>} />
+        <Route path="*" element={<PageTitle>Page not found</PageTitle>} />
       </Routes>
     );
   }
   return (
     <>
+      <a className="skip" href="#main">Skip to content</a>
       <header>
         <Link to="/"><strong>Check-in</strong></Link>
         {me.data && <span className="who">{me.data.name ?? me.data.upn}</span>}
         {me.data && <button onClick={() => logout.mutate()}>Log out</button>}
       </header>
-      <main><ErrorText error={logout.error} />{body}</main>
+      <main id="main" tabIndex={-1}><ErrorText error={logout.error} />{body}</main>
     </>
   );
 }
 
+const router = createBrowserRouter([{ path: '*', element: <App /> }]);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}><BrowserRouter><App /></BrowserRouter></QueryClientProvider>
+    <QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>
   </StrictMode>,
 );

@@ -2,7 +2,7 @@
 
 Oral exams, student requests and spaced repetition for UIUC courses, using PrairieLearn questions.
 Not usable yet: see [PLAN.md](PLAN.md) for the design and
-[spikes/pl-render](spikes/pl-render/README.md) for the first technical test.
+[renderer](renderer/README.md) for the service that shows PrairieLearn questions.
 
 ## License
 
@@ -19,7 +19,7 @@ Needs Node 24 or later. No database setup: development uses Postgres embedded in
 ```sh
 npm install
 npm run dev     # then open http://localhost:5173
-npm run check   # types, tests and build
+npm run check   # types, unit and API tests, then browser tests (needs Google Chrome)
 ```
 
 Development login lets you be any of the made-up people. It only starts on `localhost`. Delete `.data/` to start over.
@@ -32,5 +32,7 @@ To run the tests against a real Postgres, set `TEST_DATABASE_URL`. **The tests d
 |---|---|
 | `DATABASE_URL` | Postgres address. Required unless `DEV_LOGIN=1`. Run `npm run migrate` before starting |
 | `APP_ORIGIN` | Address people use, such as `https://checkin.example.edu` |
+| `RENDERER_URL`, `RENDERER_TOKEN` | The service in [`renderer/`](renderer/README.md). Without it, exams can only use written prompts |
+| `RENDERER_PUBLIC_URL` | Its address as browsers see it, if different |
 | `HOST`, `PORT` | Where the server listens. Default `127.0.0.1:3000` |
 | `DEV_LOGIN` | `1` turns on development login. Refused outside `localhost` or in production |

@@ -1,10 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { NavLink, Route, Routes, useParams } from 'react-router';
 
 import type { Role } from '../server/schema.ts';
 import { api, queryClient } from './api.ts';
-import { ErrorText, Loading, ROLE_NAMES } from './ui.tsx';
+import { MyCode } from './check-in.tsx';
+import { ExamList, ExamPage, MyScores } from './exams.tsx';
+import { SessionPage } from './session.tsx';
+import { ErrorText, Loading, PageTitle, ROLE_NAMES, Table } from './ui.tsx';
 
 export function CoursePage() {
   const courseId = Number(useParams().courseId);
@@ -12,23 +15,25 @@ export function CoursePage() {
   if (course.isPending) return <Loading />;
   if (course.error) return <ErrorText error={course.error} />;
   const { name, term, role } = course.data;
+  const canEdit = role === 'instructor';
+  const subtitle = <p className="muted">{term} · {ROLE_NAMES[role]}</p>;
+  if (role === 'student') return <><PageTitle>{name}</PageTitle>{subtitle}<MyCode courseId={courseId} /><MyScores courseId={courseId} /></>;
+  const section = (body: ReactNode) => <><PageTitle>{name}</PageTitle>{subtitle}{body}</>;
   return (
     <>
-      <h1>{name}</h1>
-      <p className="muted">{term} · {ROLE_NAMES[role]}</p>
-      {role === 'student' ? <p>Nothing to do in this course yet.</p> : (
-        <>
-          <nav aria-label="Course">
-            <NavLink to={`/courses/${courseId}`} end>Roster</NavLink>
-            {role === 'instructor' && <NavLink to={`/courses/${courseId}/history`}>History</NavLink>}
-          </nav>
-          <Routes>
-            <Route index element={<Roster courseId={courseId} canEdit={role === 'instructor'} />} />
-            {role === 'instructor' && <Route path="history" element={<History courseId={courseId} />} />}
-            <Route path="*" element={<p>Page not found.</p>} />
-          </Routes>
-        </>
-      )}
+      <nav aria-label="Course">
+        <NavLink to={`/courses/${courseId}`} end>Exams</NavLink>
+        <NavLink to={`/courses/${courseId}/roster`}>Roster</NavLink>
+        {canEdit && <NavLink to={`/courses/${courseId}/history`}>History</NavLink>}
+      </nav>
+      <Routes>
+        <Route index element={section(<ExamList courseId={courseId} canEdit={canEdit} />)} />
+        <Route path="exams/:examId" element={<ExamPage courseId={courseId} canEdit={canEdit} />} />
+        <Route path="sessions/:sessionId" element={<SessionPage />} />
+        <Route path="roster" element={section(<Roster courseId={courseId} canEdit={canEdit} />)} />
+        {canEdit && <Route path="history" element={section(<History courseId={courseId} />)} />}
+        <Route path="*" element={<PageTitle>Page not found</PageTitle>} />
+      </Routes>
     </>
   );
 }
@@ -48,10 +53,7 @@ function Roster({ courseId, canEdit }: { courseId: number; canEdit: boolean }) {
       <label>Search<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
       <ErrorText error={roster.error ?? setRole.error ?? remove.error} />
       {roster.isPending && <Loading />}
-      <div className="scroll">
-        <table>
-          <thead><tr><th>Name</th><th>Login</th>{canEdit && <th>UIN</th>}<th>Role</th>{canEdit && <th>Actions</th>}</tr></thead>
-          <tbody>
+      <Table label="People" head={canEdit ? ['Name', 'Login', 'UIN', 'Role', 'Actions'] : ['Name', 'Login', 'Role']}>
             {shown?.map((p) => (
               <tr key={p.id} className={p.active ? undefined : 'muted'}>
                 <td>{p.name ?? '—'}</td>
@@ -68,15 +70,13 @@ function Roster({ courseId, canEdit }: { courseId: number; canEdit: boolean }) {
                 {canEdit && (
                   <td>
                     {p.active
-                      ? <button disabled={busy} onClick={() => remove.mutate({ courseId, enrollmentId: p.id })}>Remove</button>
-                      : <button disabled={busy} onClick={() => setRole.mutate({ courseId, upn: p.upn, role: 'student' })}>Restore as student</button>}
+                      ? <button disabled={busy} aria-label={`Remove ${p.upn}`} onClick={() => remove.mutate({ courseId, enrollmentId: p.id })}>Remove</button>
+                      : <button disabled={busy} aria-label={`Restore ${p.upn} as student`} onClick={() => setRole.mutate({ courseId, upn: p.upn, role: 'student' })}>Restore as student</button>}
                   </td>
                 )}
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+      </Table>
       {shown?.length === 0 && <p>No one matches.</p>}
     </>
   );
@@ -162,12 +162,7 @@ function ImportRoster({ courseId }: { courseId: number }) {
           {!removeMissing && plan.missing.length > 0 && <p>Not in the file, but staying in the course: {plan.missing.join(', ')}</p>}
           <p>{plan.changes.length} to change, {plan.unchanged} already up to date.</p>
           {plan.changes.length > 0 && (
-            <div className="scroll">
-              <table>
-                <thead><tr><th>Change</th><th>Login</th><th>Name</th><th>UIN</th></tr></thead>
-                <tbody>{plan.changes.map((c) => <tr key={c.upn}><td>{CHANGE_NAMES[c.kind]}</td><td>{c.upn}</td><td>{c.name ?? '—'}</td><td>{c.uin ?? '—'}</td></tr>)}</tbody>
-              </table>
-            </div>
+            <Table label="Changes" head={['Change', 'Login', 'Name', 'UIN']}>{plan.changes.map((c) => <tr key={c.upn}><td>{CHANGE_NAMES[c.kind]}</td><td>{c.upn}</td><td>{c.name ?? '—'}</td><td>{c.uin ?? '—'}</td></tr>)}</Table>
           )}
           <div className="row">
             <button className="primary" disabled={apply.isPending || plan.errors.length > 0 || plan.changes.length === 0}
@@ -188,19 +183,14 @@ function History({ courseId }: { courseId: number }) {
   return (
     <>
       <h2>History</h2>
-      <div className="scroll">
-        <table>
-          <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
-          <tbody>
+      <Table label="History" head={['When', 'Who', 'What', 'Details']}>
             {events.data.map((e) => (
               <tr key={e.id}>
                 <td>{new Date(e.at).toLocaleString()}</td><td>{e.actor}</td><td>{ACTIONS[e.action] ?? e.action}</td>
                 <td>{describe(e.detail)}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </Table>
       {events.data.length === 0 && <p>Nothing here yet.</p>}
       <div className="row">
         {before && <button onClick={() => setBefore(undefined)}>Newest</button>}
@@ -212,6 +202,9 @@ function History({ courseId }: { courseId: number }) {
 
 const ACTIONS: Record<string, string> = {
   'course.create': 'Created the course', 'roster.import': 'Imported students',
+  'exam.create': 'Created an exam', 'exam.edit': 'Edited an exam', 'exam.status': 'Changed an exam\'s status', 'exam.export': 'Exported scores',
+  'session.start': 'Started an exam', 'session.finish': 'Finished an exam', 'session.redraw': 'Swapped a question',
+  'session.void': 'Voided an exam', 'session.change_score': 'Changed a score after finishing',
   'roster.set_role': 'Set a role', 'roster.remove': 'Removed someone',
 };
 

@@ -14,8 +14,10 @@ export const queryClient = new QueryClient({
   },
 });
 
+export const client = createTRPCClient<AppRouter>({ links: [httpBatchLink({ url: '/api/trpc' })] });
+
 export const api = createTRPCOptionsProxy<AppRouter>({
-  client: createTRPCClient<AppRouter>({ links: [httpBatchLink({ url: '/api/trpc' })] }),
+  client,
   queryClient,
 });
 

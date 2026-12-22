@@ -1,12 +1,21 @@
-# Test: PrairieLearn rendering without PrairieLearn
+# Rendering service
 
-**Result (2026-12-21): it works.** PrairieLearn's unmodified question code, at commit
+Shows PrairieLearn questions for the app, using PrairieLearn's own code.
+
+`GET` requests for static files are open to browsers. All other requests need the header
+`Authorization: Bearer $RENDERER_TOKEN`, because they can reveal correct answers:
+`GET /questions`, `POST /variants`, `POST /render`, `POST /page` and `POST /grade`.
+
+It serves one course repository, listens on localhost only, and **does not isolate question code**.
+Fix all three before deployment.
+
+## Test results (2026-12-21)
+
+PrairieLearn's unmodified question code, at commit
 `40895b7da9`, generates, renders and grades real course questions with no database. A question's
 state is plain JSON, so the app can store it and the rendering service can stay stateless.
 
-This is test code: no authentication, localhost only.
-
-## Findings
+### Findings
 
 `check.ts` grades a right and a wrong answer for five `pl-abe498` questions (multiple choice,
 string, number, checkbox, and custom grading code with an image). All five pass.
@@ -38,11 +47,10 @@ Measured on a developer Mac with one Python worker and PrairieLearn compiled:
 Not tested: AWS Lambda, Linux, concurrent load, dynamically generated files, or course-specific
 elements and extensions.
 
-## For the real service
+## Before deployment
 
-- PrairieLearn reports worker load to its database every 10 seconds and has no setting to disable
-  it. `init()` works around this, at the cost of three logged errors at startup. Ask upstream for
-  a setting.
+- PrairieLearn reports worker load to its database and has no off switch. This service sets the
+  longest possible interval instead, at the cost of a few logged errors after startup.
 - Variants contain the correct answers. Send them only to the app's backend.
 - Some questions put everything in the question panel, so their answer panel is empty. Show
   examiners the variant's `true_answer` as well.
@@ -60,14 +68,17 @@ npx pnpm@12 turbo run build --filter='@prairielearn/prairielearn^...'
 cd apps/prairielearn && npx pnpm@12 exec compiled-assets build ./assets ./public/build
 ```
 
-Then, here:
+Then, in this directory:
 
 ```sh
 export PL_DIR=/path/to/PrairieLearn COURSE_DIR=/path/to/copy/of/course
 ./run.sh check.ts
 WORKERS=4 ./run.sh survey.ts
-./run.sh server.ts   # then open http://127.0.0.1:3456/demo/old/specify_string
+RENDERER_TOKEN=... ./run.sh server.ts
 ```
 
 Use a copy of the course, because its question code is executed. To run compiled code, also run
 `pnpm exec tsc --build` and `pnpm exec tscp -b` in `apps/prairielearn`, then set `PL_BUILD=dist`.
+
+Start the app with `RENDERER_URL=http://localhost:3456` and the same `RENDERER_TOKEN`. If browsers
+reach this service at another address, set `PUBLIC_URL` here and `RENDERER_PUBLIC_URL` in the app.

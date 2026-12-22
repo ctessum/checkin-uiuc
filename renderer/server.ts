@@ -1,14 +1,20 @@
 /**
- * Minimal rendering service. Listens on localhost only and has no authentication.
- * `/variants` returns correct answers: only the app's backend may ever call it.
+ * Rendering service. Browsers load only static files (GET) from here. Everything else can reveal
+ * correct answers, so it needs the token that only the app's backend has.
  */
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 
-import { COURSE_DIR, PL_DIR, assets, grade, init, makeVariant, pl, render } from './renderer.js';
+import { COURSE_DIR, PL_DIR, assets, grade, init, listQuestions, makeVariant, pl, render } from './renderer.js';
 
 const express = createRequire(path.join(PL_DIR, 'apps/prairielearn/package.json'))('express');
 const { compiledScriptTag } = await pl('lib/assets');
+
+const token = process.env.RENDERER_TOKEN;
+if (!token || token.length < 16) throw new Error('RENDERER_TOKEN must be set, with at least 16 characters.');
+const digest = (value: string) => createHash('sha256').update(value).digest();
+const expected = digest(`Bearer ${token}`);
 
 await init();
 
@@ -17,8 +23,16 @@ const handle = (fn: (req: any, res: any) => Promise<void>) => (req: any, res: an
   fn(req, res).catch(next);
 };
 
+const port = Number(process.env.PORT ?? 3456);
+/** Address of this service as browsers see it. */
+const publicUrl = new URL(process.env.PUBLIC_URL ?? `http://localhost:${port}`).href;
+
 const app = express();
-app.use(express.json({ limit: '10mb' }));
+// Question pages run in a sandbox with no origin of its own, so fonts and modules need this.
+app.use((_req: any, res: any, next: any) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  next();
+});
 assets.applyMiddleware(app);
 app.use('/files/course', express.static(path.join(COURSE_DIR, 'clientFilesCourse')));
 app.use('/files/question', (req: any, res: any, next: any) => {
@@ -29,6 +43,15 @@ app.use('/files/question', (req: any, res: any, next: any) => {
   });
 });
 
+app.use((req: any, res: any, next: any) => {
+  if (timingSafeEqual(digest(req.get('authorization') ?? ''), expected)) return next();
+  res.status(401).json({ error: 'Unauthorized' });
+});
+app.use(express.json({ limit: '10mb' }));
+
+app.get('/questions', handle(async (_req, res) => {
+  res.json(await listQuestions());
+}));
 app.post('/variants', handle(async (req, res) => {
   res.json(await makeVariant(req.body.qid, req.body.seed));
 }));
@@ -40,12 +63,11 @@ app.post('/grade', handle(async (req, res) => {
   res.json(await grade(req.body.variant, req.body.submitted_answer));
 }));
 
-/** Page for looking at a question in a browser: /demo/<qid>?seed=abc&answer=1 */
-app.get(/^\/demo\/(.+)$/, handle(async (req, res) => {
-  const variant = await makeVariant(req.params[0], String(req.query.seed ?? 'abc'));
-  const html = await render(variant, { showAnswer: req.query.answer === '1' });
+/** A complete page for one question. `<base>` makes its files load from this service. */
+app.post('/page', handle(async (req, res) => {
+  const html = await render(req.body.variant, { showAnswer: req.body.showAnswer === true });
   const nodeModule = assets.nodeModulesAssetPath;
-  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="${publicUrl}">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Question</title>
 <meta name="mathjax-fonts-path" content="${nodeModule('@mathjax/mathjax-newcm-font')}">
 <link href="${nodeModule('bootstrap/dist/css/bootstrap.min.css')}" rel="stylesheet">
@@ -56,16 +78,17 @@ app.get(/^\/demo\/(.+)$/, handle(async (req, res) => {
 <script src="${nodeModule('bootstrap/dist/js/bootstrap.bundle.min.js')}"></script>
 ${compiledScriptTag('question.ts')}
 <script defer src="${nodeModule('mathjax/tex-svg.js')}"></script>
-${html.extraHeadersHtml}</head><body><main class="container my-3">
+${html.extraHeadersHtml}</head><body style="display: flow-root"><div class="container my-3">
 <form class="question-form">${html.questionHtml}</form>
-${html.answerHtml ? `<h2>Answer</h2>${html.answerHtml}` : ''}</main></body></html>`);
+${html.answerHtml ? `<h2>Answer</h2>${html.answerHtml}` : ''}</div>
+<script>new ResizeObserver(() => parent.postMessage({ questionHeight: document.documentElement.offsetHeight }, '*'))
+.observe(document.documentElement)</script></body></html>`);
 }));
 
 app.use((err: any, _req: any, res: any, _next: any) => {
   res.status(err.status ?? 500).json({ error: err.message });
 });
 
-const port = Number(process.env.PORT ?? 3456);
 app.listen(port, '127.0.0.1', () => {
   console.log(`ready after ${Math.round(process.uptime() * 1000)} ms on http://127.0.0.1:${port}`);
 });

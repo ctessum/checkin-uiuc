@@ -1,53 +1,10 @@
-import { createTRPCClient, httpLink } from '@trpc/client';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { createApp } from './app.ts';
 import { readConfig } from './config.ts';
-import { connectEmbedded, connectPostgres, type Connection } from './db.ts';
-import type { AppRouter } from './router.ts';
-import { course, enrollment, loginSession, person } from './schema.ts';
-import { seed } from './seed.ts';
-
-const origin = 'http://localhost:5173';
-let connection: Connection;
-let app: ReturnType<typeof createApp>;
-const people: Record<string, number> = {};
-let courseId: number;
-
-// TEST_DATABASE_URL must point at a throwaway database: its rows are deleted.
-beforeAll(async () => {
-  const url = process.env.TEST_DATABASE_URL;
-  connection = url ? connectPostgres(url) : await connectEmbedded();
-  await connection.migrate();
-});
-afterAll(() => connection.close());
-
-beforeEach(async () => {
-  const { db } = connection;
-  await db.execute('truncate person, course, enrollment, audit_event, login_session restart identity cascade');
-  await seed(db);
-  for (const p of await db.select().from(person)) people[p.upn.split('@')[0]!] = p.id;
-  courseId = (await db.select().from(course))[0]!.id;
-  app = createApp({ db, config: { origin, devLogin: true } });
-});
-
-async function login(who: string) {
-  const res = await app.request('/api/dev/login', {
-    method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ id: people[who] }),
-  });
-  expect(res.status).toBe(200);
-  return res.headers.get('set-cookie')!.split(';')[0]!;
-}
-
-const clientFor = (cookie: string) => createTRPCClient<AppRouter>({
-  links: [httpLink({
-    url: `${origin}/api/trpc`, headers: { origin, cookie },
-    fetch: async (url, init) => app.request(String(url), init as RequestInit),
-  })],
-});
-const as = async (who: string) => clientFor(await login(who));
-const code = (c: string) => ({ data: { code: c } });
+import { enrollment, loginSession } from './schema.ts';
+import { app, as, clientFor, code, connection, courseId, login, origin } from './testing.ts';
 
 async function importCsv(api: Awaited<ReturnType<typeof as>>, csv: string, removeMissing = false) {
   const plan = await api.roster.preview.mutate({ courseId, csv, removeMissing });
@@ -119,7 +76,7 @@ test('requires login, and rejects expired, logged-out and cross-site requests', 
 test('development login cannot be switched on for a real site', async () => {
   expect(() => readConfig({ DEV_LOGIN: '1', APP_ORIGIN: 'https://checkin.example.edu' })).toThrow();
   expect(() => readConfig({ DEV_LOGIN: '1', NODE_ENV: 'production' })).toThrow();
-  const real = createApp({ db: connection.db, config: { origin, devLogin: false } });
+  const real = createApp({ db: connection.db, config: { origin, devLogin: false }, renderer: null });
   expect((await real.request('/api/dev/people')).status).toBe(404);
   expect((await real.request('/api/dev/login', { method: 'POST', headers: { origin }, body: '{"id":1}' })).status).toBe(404);
 });

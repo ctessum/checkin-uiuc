@@ -23,3 +23,16 @@ label { display: grid; gap: .2rem; } label.check { display: flex; gap: .5rem; al
 .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .muted { color: var(--muted); } .error { color: var(--bad); } .list { list-style: none; padding: 0; } .list li { margin: .5rem 0; }
+.skip { position: absolute; left: -100vw; } .skip:focus { left: 1rem; top: .5rem; background: var(--bg); padding: .5rem; z-index: 1; }
+h1:focus, h2:focus, main:focus { outline: none; }
+h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
+fieldset { border: 1px solid var(--line); border-radius: .5rem; margin: 1rem 0; padding: .5rem 1rem 1rem; min-width: 0; } legend { font-weight: 600; padding: 0 .4rem; }
+fieldset label.check { padding: .5rem 0; } label.check input { flex: none; }
+form.editor { display: block; } form.editor fieldset > label { margin: .75rem 0; }
+textarea { font: inherit; padding: .4rem .8rem; border-radius: .4rem; border: 1px solid var(--line); background: var(--bg); color: inherit; width: 100%; }
+label { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, auto); } input, select { max-width: 100%; } .grow { flex: 1 1 16rem; }
+button, input, select, textarea { border-color: light-dark(#7a8798, #75839a); }
+iframe { width: 100%; border: 1px solid var(--line); border-radius: .4rem; background: #fff; color-scheme: light; }
+.prompt { white-space: pre-wrap; } pre { overflow: auto; max-height: 20rem; } summary { cursor: pointer; padding: .6rem 0; }
+.qr { display: block; width: min(100%, 20rem); margin: 1rem 0; } .camera { width: 100%; max-width: 30rem; background: #000; border-radius: .4rem; display: block; margin-bottom: .75rem; }
+td, p, li, h1, h2 { overflow-wrap: anywhere; }

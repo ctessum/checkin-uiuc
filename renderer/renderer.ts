@@ -1,9 +1,9 @@
 /**
- * Phase 0 test: runs PrairieLearn's unmodified freeform question code without its database.
+ * Runs PrairieLearn's unmodified freeform question code without its database.
  * PL_DIR must point at a built PrairieLearn checkout, COURSE_DIR at a course repository.
  */
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { glob, readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -28,12 +28,14 @@ export function pl(module: string): Promise<any> {
 const { config } = await pl('lib/config');
 config.devMode = false;
 config.workersExecutionMode = 'native';
+// PrairieLearn reports worker load to its database, which we do not have. This is the longest wait
+// a timer allows (24 days), so each report fails once instead of every 10 seconds.
+config.reportIntervalSec = 2_147_483;
 config.workersCount = Number(process.env.WORKERS ?? 1);
 
 const freeform = await pl('question-servers/freeform');
 const codeCaller = await pl('lib/code-caller/index');
 const assets = await pl('lib/assets');
-const load = await pl('lib/load');
 
 const course = {
   id: '1',
@@ -66,12 +68,6 @@ export interface SubmissionState {
 }
 
 export async function init() {
-  // PrairieLearn reports worker load to its database every 10 seconds, with no setting to turn it
-  // off. Closing the estimators up front leaves one logged error for each, then silence.
-  for (const job of ['python_worker_idle', 'python_worker_active', 'python_callback_waiting']) {
-    load.initEstimator(job, 1);
-  }
-  load.close();
   await Promise.all([assets.init(), freeform.init(), codeCaller.init()]);
 }
 
@@ -100,8 +96,29 @@ async function loadQuestion(qid: string) {
   };
 }
 
+/** Every question this service can show. Workspace questions are left out. */
+export async function listQuestions(): Promise<{ qid: string; title: string; topic: string }[]> {
+  const root = path.join(COURSE_DIR, 'questions');
+  const found = [];
+  for await (const file of glob('**/info.json', { cwd: root })) {
+    const qid = path.dirname(file).split(path.sep).join('/');
+    try {
+      const info = JSON.parse(await readFile(path.join(root, file), 'utf8'));
+      if (info.type !== 'v3' || info.workspaceOptions) continue;
+      found.push({ qid, title: String(info.title ?? qid), topic: String(info.topic ?? '') });
+    } catch (err) {
+      console.error(`Skipping ${qid}: ${(err as Error).message}`);
+    }
+  }
+  return found.sort((a, b) => a.qid.localeCompare(b.qid));
+}
+
 function unwrap<T>({ courseIssues, data }: { courseIssues: any[]; data: T }): T {
   const fatal = courseIssues.filter((issue) => issue.fatal);
+  for (const issue of fatal) {
+    const output = issue.data?.outputBoth;
+    if (output) console.error(`Question code output:\n${output}`);
+  }
   if (fatal.length > 0) throw new Error(fatal.map((issue) => issue.message).join('\n'));
   return data;
 }
@@ -124,6 +141,10 @@ function toVariant(state: VariantState) {
 }
 
 export async function makeVariant(qid: string, variant_seed: string): Promise<VariantState> {
+  // Same form as PrairieLearn's own seeds. Larger numbers crash question code that uses NumPy.
+  if (!/^[0-9a-z]{1,7}$/.test(variant_seed) || Number.parseInt(variant_seed, 36) >= 2 ** 32) {
+    throw new Error('The seed must be a base-36 number below 2^32.');
+  }
   const question = await loadQuestion(qid);
   const generated: any = unwrap(
     await freeform.generate(question, course, variant_seed, {}, caller),

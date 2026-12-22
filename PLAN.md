@@ -21,6 +21,8 @@ Status: draft, 2026-12-21. PrairieLearn (PL) findings are from upstream `master`
 | Oral exam student view | Scores after release. Not included: question on the student's phone, rubric feedback, sign-up slots |
 | Spaced repetition | Answers count until the end of the day; notifications are only reminders |
 | Absence documents | All accepted, including medical |
+| Accessibility | WCAG 2.2 AA, the campus minimum for software built at Illinois. See "Accessibility" |
+| Testing | Automated tests at four levels, run on every change. See "Testing" |
 | Blockchain / zk-SNARKs | Not included |
 
 ## What PrairieLearn supports today
@@ -70,7 +72,7 @@ Web app (React) ── API (TypeScript) ──┬── Postgres
 
 ### Rendering service
 
-**Tested 2026-12-21: this works without PL's database or changes to its code.** See [the test](spikes/pl-render/README.md). Starting takes about 5 seconds on a developer Mac; Lambda is not yet tested.
+**Tested 2026-12-21: this works without PL's database or changes to its code.** See [the rendering service](renderer/README.md). Starting takes about 5 seconds on a developer Mac; Lambda is not yet tested.
 
 PL's `freeform.ts` exports `generate`, `prepare`, `render`, `parse` and `grade`, but imports PL's config, cache, course-model and Python-worker code. The service wraps these in a small API:
 
@@ -80,19 +82,54 @@ PL's `freeform.ts` exports `generate`, `prepare`, `render`, `parse` and `grade`,
 
 It pins a PL version and keeps local changes small. Question code is executable, so the service gets no access to the app database or its secrets. Render PL's HTML in a sandboxed frame on a separate origin.
 
-Not supported at first: workspaces and external autograders. Some `pl-abe498` questions use these.
+Not supported at first: workspaces, external autograders and embedded videos (blocked by the sandbox). Some `pl-abe498` questions use these.
+
+## Accessibility
+
+**Standard: WCAG 2.2 Level AA.** The campus [minimum standards](https://access.illinois.edu/ada/digital-accessibility-policy/minimum-standards/) require it for software developed at the university. That is stricter than the federal ADA Title II rule (WCAG 2.1 AA, due April 26, 2027). The [guidelines](https://access.illinois.edu/ada/digital-accessibility-policy/implementation-guidelines/) also require:
+
+- Both manual and automated testing.
+- An anonymous, accessible way to report accessibility problems, on every page.
+- An accessibility audit of course materials before the course starts.
+
+How the app meets this:
+
+- **Every feature has a route that needs no camera, mouse, sight or fine timing.** Check-in works by QR code, UIN or name. QR codes renew themselves.
+- **Built-in browser controls first.** Custom controls need a reason. Status changes are announced, focus moves to each new page's heading, and layouts work at 320 pixels wide.
+- **Accommodations are part of the design.** Spaced repetition needs per-student extra time and deadlines. A visual puzzle needs an equivalent alternative.
+- **Questions count too.** An accessible app can still show an inaccessible question. A scan of five real questions found a missing image description, an unlabeled answer box and an unlabeled button. The first is course content; the other two come from PL elements and should be reported to PL. Warn instructors about such problems before an exam opens.
+
+Before the pilot: test with VoiceOver, NVDA and TalkBack; add the anonymous report link; ask the unit's IT accessibility liaison (or adaitcoordinator@illinois.edu) what review the app needs, and fix what it finds.
+
+## Testing
+
+| Level | Covers | Tool | When |
+|---|---|---|---|
+| Unit | Scoring, file import and export, autosave, scheduling rules | Vitest | Every change |
+| API | Every permission, each role, and conflicts between users, against a real database | Vitest, on embedded Postgres and a Postgres server | Every change |
+| Browser | Whole tasks as instructor, TA and student; keyboard only; lost connection; accessibility scan of each page in light and dark | Playwright and axe | Every change |
+| Rendering | Real course questions render and grade; accessibility scan of questions | `renderer/check.ts`, `renderer/survey.ts` | When PL or the course is updated |
+| Manual | Screen readers, real phones and cameras, a mock exam | Checklist | Before each pilot or major release |
+
+Rules:
+
+- A new feature comes with tests for who may *not* use it. A fixed bug comes with a test that failed before the fix.
+- Stand-ins for outside services must enforce the real service's limits. The first renderer stand-in accepted seeds that crash real questions.
+- Tests use made-up people only.
+- GitHub runs the first three levels on every push to `main` and every pull request. Failing changes are not merged.
+- Before the pilot, add a load test (many examiners at once) and a restore-from-backup test.
 
 ## Module 1: Oral exams
 
 1. The instructor creates an exam from PL questions grouped into topics, and sets how many to draw from each. Each question gets rubric items with points.
 2. The student shows a QR code containing a signed, single-use token that expires in about 30 seconds.
-3. The examiner scans it, photographs the i-card, or searches by name. For cards, the app reads the UIN and matches it to the roster. The examiner confirms the person, and the photo is discarded.
-4. The app draws questions with a saved seed. The examiner sees the question, the answer panel and the rubric. Redraws require a reason.
+3. The examiner scans it, types the UIN from the i-card, or searches by name, then confirms the person. Reading the UIN from an i-card photo comes later, once we know the card can be read reliably; the photo would be discarded.
+4. The app draws questions with a saved seed. Every question in a topic is worth the same, so all students have the same maximum. The examiner sees the question, the answer panel and the rubric. Redraws require a reason.
 5. The examiner ticks rubric items, adds private notes and finishes. Unsaved scores survive a dropped connection.
 6. The instructor reviews and releases scores. Students see scores only.
 7. Released scores go to Canvas.
 
-Main tables: `course`, `enrollment`, `exam`, `exam_topic`, `exam_question`, `rubric_item`, `exam_session`, `session_question`, `applied_rubric_item`, `audit_event`.
+Main tables: `course`, `enrollment`, `exam`, `exam_topic`, `exam_question`, `rubric_item`, `exam_session`, `session_question`, `check_in_token`, `audit_event`.
 
 A QR code does not prove identity, because it can be relayed live. The examiner's visual check does that.
 
@@ -119,8 +156,8 @@ Each phase ends with something that can be demonstrated.
 |---|---|---|
 | 0. Unknowns | ~~Render and grade 5 real `pl-abe498` questions outside PL~~ (done); test cold starts on Lambda; connect to PL's MCP server; import a test CSV into Canvas; request campus login and Canvas integration; ~~change the license~~ (done) | Each has a yes/no answer and a chosen fallback |
 | 1. Foundation | ~~App skeleton, database, dev login, roles, roster import, audit log~~ (done); deployment | A TA and a student see different views of a course |
-| 2. Oral exams | Exam setup, check-in, scoring, release, CSV export | A mock exam runs start to finish on phones |
-| 3. Pilot | Campus login, accessibility and security review, small real exam | One course uses it |
+| 2. Oral exams | ~~Exam setup, check-in, scoring, release, CSV export~~ (done, tested in phone-sized browsers); i-card photos; mock exam | A mock exam runs start to finish on real phones |
+| 3. Pilot | Campus login, manual accessibility testing and campus review, security review, small real exam | One course uses it |
 | 4. Requests | Forms, inbox, documents, extension to-dos | One course handles its extensions here |
 | 5. Spaced repetition | Scheduling, reminders, grading | A two-week trial runs with volunteers |
 | Ongoing | Automatic Canvas sync once approved; replace extension to-dos with MCP tools as PL releases them | |
