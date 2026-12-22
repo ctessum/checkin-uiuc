@@ -70,6 +70,8 @@ Web app (React) ── API (TypeScript) ──┬── Postgres
 
 ### Rendering service
 
+**Tested 2026-12-21: this works without PL's database or changes to its code.** See [the test](spikes/pl-render/README.md). Starting takes about 5 seconds on a developer Mac; Lambda is not yet tested.
+
 PL's `freeform.ts` exports `generate`, `prepare`, `render`, `parse` and `grade`, but imports PL's config, cache, course-model and Python-worker code. The service wraps these in a small API:
 
 - `POST /variants`: question + seed → variant
@@ -115,7 +117,7 @@ Each phase ends with something that can be demonstrated.
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0. Unknowns | Render and grade 5 real `pl-abe498` questions outside PL; test cold starts; connect to PL's MCP server; import a test CSV into Canvas; request campus login and Canvas integration; change the license | Each has a yes/no answer and a chosen fallback |
+| 0. Unknowns | ~~Render and grade 5 real `pl-abe498` questions outside PL~~ (done); test cold starts on Lambda; connect to PL's MCP server; import a test CSV into Canvas; request campus login and Canvas integration; ~~change the license~~ (done) | Each has a yes/no answer and a chosen fallback |
 | 1. Foundation | App skeleton, database, dev login, roles, roster import, audit log, deployment | A TA and a student see different views of a course |
 | 2. Oral exams | Exam setup, check-in, scoring, release, CSV export | A mock exam runs start to finish on phones |
 | 3. Pilot | Campus login, accessibility and security review, small real exam | One course uses it |
@@ -127,7 +129,7 @@ Each phase ends with something that can be demonstrated.
 
 | Risk | Response |
 |---|---|
-| PL's renderer is hard to separate or slow to start | Test first in phase 0. Fallback: run a complete PL instance as the service |
+| PL's renderer starts too slowly on Lambda | Separation is proven; test startup there in phase 0. Fallbacks: start it on a schedule before exams, or keep one small server running |
 | PL's MCP tools change, or are not enabled for UIUC courses | Adapter plus CSV fallback; contact the PL developers early |
 | Campus login or data approval is slow | Request in phase 0; use no real student data until approved |
 | Card reading is unreliable | QR and name search always work |
